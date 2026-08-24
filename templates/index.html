@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Industrial Equipment Reliability Monitor</title>
+  <style>
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      margin: 0; background: #f3f4f6; color: #222; line-height: 1.45;
+    }
+    header {
+      background: #284b63; color: white; padding: 24px 18px;
+    }
+    header div, main {
+      max-width: 1120px; margin: 0 auto;
+    }
+    h1 {
+      margin: 0 0 4px; font-size: 28px;
+    }
+    header p {
+      margin: 0; color: #dce6ec;
+    }
+    main {
+      padding: 24px 18px 48px;
+    }
+    h2 {
+      margin: 28px 0 10px; font-size: 21px;
+    }
+    .summary-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+    }
+    .card, .panel {
+      background: white; border: 1px solid #d5d8dc; border-radius: 4px;
+    }
+    .card {
+      padding: 15px;
+    }
+    .card .label {
+      color: #606870; font-size: 13px; margin-bottom: 5px;
+    }
+    .card .value {
+      font-size: 23px; font-weight: bold;
+    }
+    .panel {
+      padding: 16px; margin-top: 12px;
+    }
+    .method-summary {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 12px; margin-top: 12px;
+    }
+    .method-summary strong {
+      display: block; font-size: 20px; margin-bottom: 2px;
+    }
+    .method-summary span, .note {
+      color: #606870; font-size: 13px;
+    }
+    .table-wrap {
+      overflow-x: auto; background: white;
+      border: 1px solid #d5d8dc; border-radius: 4px;
+    }
+    table {
+      width: 100%; border-collapse: collapse; font-size: 14px;
+    }
+    th, td {
+      border-bottom: 1px solid #e2e4e7; padding: 9px 10px;
+      text-align: left; vertical-align: top;
+    }
+    th {
+      background: #e9edf0; color: #303840; font-size: 13px;
+    }
+    tr:last-child td {
+      border-bottom: 0;
+    }
+    tbody tr:hover {
+      background: #fff7f6;
+    }
+    .number {
+      text-align: right; white-space: nowrap;
+    }
+    .score {
+      color: #a02218; font-weight: bold;
+    }
+    .chart {
+      display: block; width: 100%; height: auto; margin-top: 8px;
+      border: 1px solid #d5d8dc; background: white;
+    }
+    .empty {
+      max-width: 650px; margin: 60px auto; padding: 28px;
+      background: white; border: 1px solid #d5d8dc;
+      border-radius: 4px; text-align: center;
+    }
+    code {
+      background: #eceff1; padding: 2px 5px; border-radius: 3px;
+    }
+    footer {
+      margin-top: 34px; color: #606870; font-size: 13px;
+    }
+    @media (max-width: 760px) {
+      .summary-grid { grid-template-columns: repeat(2, 1fr); }
+      .method-summary { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Industrial Equipment Reliability Monitor</h1>
+      <p>Simple anomaly detection for MetroPT-3 air-compressor telemetry</p>
+    </div>
+  </header>
+
+  <main>
+    {% if not ready %}
+      <div class="empty">
+        <h2>Analysis results are not available yet</h2>
+        <p>Run <code>python analyze.py</code>, then refresh this page.</p>
+      </div>
+    {% else %}
+      <section class="summary-grid" aria-label="Analysis summary">
+        <div class="card">
+          <div class="label">Data points analyzed</div>
+          <div class="value">{{ summary.data_points }}</div>
+        </div>
+        <div class="card">
+          <div class="label">Anomalies detected</div>
+          <div class="value">{{ summary.anomalies }}</div>
+        </div>
+        <div class="card">
+          <div class="label">Incidents detected</div>
+          <div class="value">{{ summary.incidents }}</div>
+        </div>
+        <div class="card">
+          <div class="label">Most recent anomaly</div>
+          <div class="value" style="font-size: 17px">{{ summary.most_recent }}</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <strong>Dataset period:</strong> {{ summary.start }} to {{ summary.end }}
+        <div class="method-summary">
+          <div>
+            <strong>{{ summary.statistical_count }}</strong>
+            <span>flagged by z-score &gt; 3</span>
+          </div>
+          <div>
+            <strong>{{ summary.ml_count }}</strong>
+            <span>flagged by Isolation Forest</span>
+          </div>
+          <div>
+            <strong>{{ summary.both_count }}</strong>
+            <span>flagged by both methods</span>
+          </div>
+        </div>
+      </section>
+
+      {% if chart_available %}
+        <h2>Sensor behavior near the strongest anomaly</h2>
+        <p class="note">The upper chart shows standardized sensor readings. Red points below are observations flagged by either detector.</p>
+        <img class="chart" src="{{ url_for('chart') }}" alt="Sensor z-scores and anomaly locations around the strongest anomaly">
+      {% endif %}
+
+      <h2>Highest-scoring anomaly observations</h2>
+      <p class="note">Showing up to 50 observations ranked by their largest absolute sensor z-score.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th class="number">Z-score</th>
+              <th class="number">ML score</th>
+              <th>Statistical</th>
+              <th>ML</th>
+              <th>Primary contributing signal</th>
+              <th class="number">Incident</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in anomalies %}
+              <tr>
+                <td>{{ row.time }}</td>
+                <td class="number score">{{ row.score }}</td>
+                <td class="number">{{ row.ml_score }}</td>
+                <td>{{ row.statistical }}</td>
+                <td>{{ row.ml }}</td>
+                <td>{{ row.primary_signal }}</td>
+                <td class="number">{{ row.incident }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Grouped incidents</h2>
+      <p class="note">Anomaly observations no more than five minutes apart are treated as one incident. The 100 highest-scoring incidents are shown.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="number">Incident</th>
+              <th>Start</th>
+              <th>End</th>
+              <th class="number">Peak score</th>
+              <th class="number">Points</th>
+              <th>Contributing signals at peak</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in incidents %}
+              <tr>
+                <td class="number">{{ row.id }}</td>
+                <td>{{ row.start }}</td>
+                <td>{{ row.end }}</td>
+                <td class="number score">{{ row.peak_score }}</td>
+                <td class="number">{{ row.points }}</td>
+                <td>{{ row.signals }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <footer>
+        Anomalies are unusual observations, not confirmed failures. Contributing signals are not proven root causes.
+      </footer>
+    {% endif %}
+  </main>
+</body>
+</html>
